@@ -9,10 +9,12 @@ CREATE TABLE IF NOT EXISTS ticks (
     sound INTEGER NOT NULL CHECK (sound IN (0, 1)),
     status TEXT NOT NULL CHECK (status IN ('played', 'silence', 'rejected')),
     sequence INTEGER CHECK (sequence > 0),
+    position INTEGER CHECK (position >= 1),
     CHECK ((status = 'played') = (sequence IS NOT NULL)),
     CHECK ((status = 'silence') = (sound = 0)),
     PRIMARY KEY (round_id, turn_id, tick_id),
-    UNIQUE (round_id, sequence)
+    UNIQUE (round_id, sequence),
+    UNIQUE (round_id, position)
 );
 '''
 
@@ -25,10 +27,16 @@ class TickRecord:
     sound: bool
     status: str
     sequence: int | None
+    position: int | None = None
 
     def evidence(self):
-        return {'round_id': self.round_id, 'turn_id': self.turn_id,
+        data = {'round_id': self.round_id, 'turn_id': self.turn_id,
                 'tick_id': self.tick_id, 'sequence': self.sequence}
+        # Ordinary rounds keep their original evidence shape exactly; only
+        # position-mode outcomes carry the on-site beat position.
+        if self.position is not None:
+            data['position'] = self.position
+        return data
 
 
 def _decode(row):
@@ -45,10 +53,21 @@ def find_tick(db, round_id, turn_id, tick_id):
     return _decode(row) if row else None
 
 
+def find_tick_at_position(db, round_id, position):
+    row = db.execute(
+        'SELECT * FROM ticks WHERE round_id = ? AND position = ?',
+        (round_id, position),
+    ).fetchone()
+    return _decode(row) if row else None
+
+
 def append_tick_result(db, tick):
     db.execute(
-        'INSERT INTO ticks (round_id, turn_id, tick_id, sound, status, sequence) VALUES (?, ?, ?, ?, ?, ?)',
-        (tick.round_id, tick.turn_id, tick.tick_id, tick.sound, tick.status, tick.sequence),
+        'INSERT INTO ticks '
+        '(round_id, turn_id, tick_id, sound, status, sequence, position) '
+        'VALUES (?, ?, ?, ?, ?, ?, ?)',
+        (tick.round_id, tick.turn_id, tick.tick_id, int(tick.sound),
+         tick.status, tick.sequence, tick.position),
     )
 
 

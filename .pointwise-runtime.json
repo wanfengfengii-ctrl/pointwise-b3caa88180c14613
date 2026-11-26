@@ -4,6 +4,6 @@
   "setup": [],
   "start": ["python3", "-B", "takeover_fixture.py", "serve", "${POINTWISE_HOST}", "${POINTWISE_PORT}"],
   "readiness_path": "/healthz",
-  "verify": ["python3", "-B", "check_project.py"],
-  "demo": ["python3", "-B", "demo.py"]
+  "verify": ["python3", "-B", "verify_project.py"],
+  "demo": ["python3", "-B", "takeover_demo.py"]
 }

@@ -8,7 +8,7 @@ from pathlib import Path
 from threading import Thread
 from urllib.parse import unquote
 
-from booth import airtime, ledger, microphone
+from booth import airtime, ledger, microphone, positions as booth_positions
 from booth.playback import submit_tick
 from closeout import excerpts, program_total
 from closeout.finalize import close_program, close_round
@@ -18,6 +18,7 @@ from desk.requests import InputError, load_request, text
 from floor import decisions, turns
 from floor.grants import close_microphone, open_microphone
 from floor.limits import OPERATION, request_lower_limit, resume_lower_limit
+from floor.takeover import SCHEMA as TAKEOVER_SCHEMA, request_takeover
 from program import calendar, rounds
 from program.agenda import register_agenda
 from program.opening import open_round
@@ -61,14 +62,31 @@ class Service:
     limit_link: object
 
 
+def _migrate_store(store, column_specs):
+    """Add columns introduced after the initial release to reused state dirs."""
+    with store.write() as db:
+        for table, column, declaration in column_specs:
+            columns = {row[1] for row in db.execute(f'PRAGMA table_info({table})')}
+            if column not in columns:
+                db.execute(f'ALTER TABLE {table} ADD COLUMN {column} {declaration}')
+
+
 def create_service(directory, *, sample=False, limit_link_factory=airtime.BoothLimitLink):
     directory = Path(directory)
     directory.mkdir(parents=True, exist_ok=True)
     host = Store(directory / 'host.sqlite3', (
         calendar.SCHEMA, rounds.SCHEMA, requests.SCHEMA, receipts.SCHEMA,
         turns.SCHEMA, decisions.SCHEMA, excerpts.SCHEMA, program_total.SCHEMA,
+        TAKEOVER_SCHEMA,
     ))
-    booth = Store(directory / 'booth.sqlite3', (airtime.SCHEMA, microphone.SCHEMA, ledger.SCHEMA))
+    booth = Store(directory / 'booth.sqlite3', (
+        airtime.SCHEMA, microphone.SCHEMA, ledger.SCHEMA, booth_positions.SCHEMA,
+    ))
+    _migrate_store(booth, (
+        ('airtime', 'position_mode',
+         "INTEGER NOT NULL DEFAULT 0 CHECK (position_mode IN (0, 1))"),
+        ('ticks', 'position', 'INTEGER CHECK (position >= 1)'),
+    ))
     if sample:
         with host.write() as db:
             initialize_sample(db)
@@ -106,6 +124,8 @@ def _post(service, path, body):
         if action == 'stop':
             return close_microphone(host, booth, body)
         raise InputError('action must be open or stop')
+    if path == '/mic/takeover':
+        return request_takeover(host, booth, body)
     if path == '/ticks':
         return submit_tick(booth, body)
     if path == '/limits/lower':

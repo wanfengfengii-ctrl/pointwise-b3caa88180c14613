@@ -6,7 +6,8 @@ from booth.ledger import count_played_ticks
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS airtime (
     round_id TEXT PRIMARY KEY,
-    limit_seconds INTEGER NOT NULL CHECK (limit_seconds >= 0)
+    limit_seconds INTEGER NOT NULL CHECK (limit_seconds >= 0),
+    position_mode INTEGER NOT NULL DEFAULT 0 CHECK (position_mode IN (0, 1))
 );
 CREATE TABLE IF NOT EXISTS applied_lowerings (
     request_id TEXT PRIMARY KEY,
@@ -39,6 +40,18 @@ def initialize_airtime(db, round_id, initial_limit_seconds):
 def read_effective_limit(db, round_id):
     row = db.execute('SELECT limit_seconds FROM airtime WHERE round_id = ?', (round_id,)).fetchone()
     return row['limit_seconds'] if row else None
+
+
+def read_position_mode(db, round_id):
+    row = db.execute('SELECT position_mode FROM airtime WHERE round_id = ?', (round_id,)).fetchone()
+    return bool(row['position_mode']) if row is not None else False
+
+
+def set_position_mode(db, round_id, enabled):
+    db.execute(
+        'UPDATE airtime SET position_mode = ? WHERE round_id = ?',
+        (1 if enabled else 0, round_id),
+    )
 
 
 def set_effective_limit(db, round_id, limit_seconds):
