@@ -1,0 +1,7 @@
+{
+  "program_id": "huaili",
+  "rounds": [
+    {"round_id": "old-street", "title": "老街开铺", "initial_limit_seconds": 8},
+    {"round_id": "river", "title": "河埠记忆", "initial_limit_seconds": 8}
+  ]
+}
